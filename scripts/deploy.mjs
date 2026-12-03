@@ -21,16 +21,19 @@ export function readConfig(content) {
   if (env.FTP_SECURE && !['true', 'false'].includes(env.FTP_SECURE)) {
     throw new Error('FTP_SECURE harus true atau false.');
   }
+  // "/" = root direktori login FTP (akun yang di-chroot ke document root).
   const remote = env.FTP_REMOTE_DIR.replace(/\/+$/, '');
-  if (!remote || remote.split('/').some(part => part === '.' || part === '..')) {
-    throw new Error('FTP_REMOTE_DIR harus folder tujuan, bukan root atau path dengan . / .. .');
+  if (remote.split('/').some(part => part === '.' || part === '..')) {
+    throw new Error('FTP_REMOTE_DIR tidak boleh berisi . atau .. .');
   }
   // curl uses %2F to start from the FTP root; ordinary paths start from the login directory.
   const remotePath = remote.split('/').map(encodeURIComponent).join('/');
   return {
-    baseUrl: `ftp://${env.FTP_HOST}:${port}/${remote.startsWith('/') ? '%2F' + remotePath.slice(1) : remotePath}/`,
+    baseUrl: `ftp://${env.FTP_HOST}:${port}/` + (remote ? `${remote.startsWith('/') ? '%2F' + remotePath.slice(1) : remotePath}/` : ''),
     credentials: `${env.FTP_USER}:${env.FTP_PASSWORD}`,
     secure: env.FTP_SECURE !== 'false',
+    cacert: env.FTP_CACERT?.trim(), // bundle CA tambahan jika server tidak mengirim intermediate
+    curl: env.FTP_CURL?.trim() || 'curl', // curl dengan OpenSSL (brew) untuk TLS session reuse di data connection
   };
 }
 
@@ -68,10 +71,10 @@ function main() {
   for (const file of files) {
     console.log(`${dryRun ? '[dry-run]' : '[upload]'} ${file}`);
     if (dryRun) continue;
-    const result = spawnSync('curl', [
+    const result = spawnSync(config.curl, [
       '--disable', '--config', '-', '--silent', '--show-error', '--fail',
-      '--globoff', '--ftp-create-dirs', '--connect-timeout', '30', '--max-time', '300',
-      ...(config.secure ? ['--ssl-reqd'] : []), '--upload-file', join(dist, file),
+      '--globoff', '--ftp-create-dirs', '--disable-epsv', '--ftp-skip-pasv-ip', '--connect-timeout', '30', '--max-time', '300',
+      ...(config.secure ? ['--ssl-reqd'] : []), ...(config.cacert ? ['--cacert', config.cacert] : []), '--upload-file', join(dist, file),
     ], { input: curlConfig(config, file), encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'] });
     if (result.error || result.status !== 0) {
       // Do not print curl diagnostics: server responses can contain credentials.

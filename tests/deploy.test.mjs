@@ -15,8 +15,9 @@ test('FTP config parses quoted passwords, validates destination and defaults to 
   assert.equal(readConfig(env + '\nFTP_SECURE=false').secure, false);
   assert.equal(readConfig(env + '\nFTP_REMOTE_DIR=/web/my site/').baseUrl,
     'ftp://ftp.example.com:21/%2Fweb/my%20site/');
+  assert.equal(readConfig(env + '\nFTP_REMOTE_DIR=/').baseUrl, 'ftp://ftp.example.com:21/');
   for (const extra of ['FTP_PORT=0', 'FTP_PORT=65536', 'FTP_HOST=ftp://example.com',
-    'FTP_REMOTE_DIR=/', 'FTP_REMOTE_DIR=../web', 'FTP_PASSWORD=', 'FTP_SECURE=maybe']) {
+    'FTP_REMOTE_DIR=../web', 'FTP_PASSWORD=', 'FTP_SECURE=maybe']) {
     assert.throws(() => readConfig(env + '\n' + extra));
   }
 });
